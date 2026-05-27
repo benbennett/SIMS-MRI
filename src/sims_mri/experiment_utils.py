@@ -8,7 +8,6 @@ command-line interfaces or output layout.
 from __future__ import annotations
 
 import csv
-import fcntl
 import os
 import pathlib
 import random
@@ -151,17 +150,19 @@ def safe_append_to_csv(csv_path: str, row_data, fieldnames) -> bool:
     max_retries = 10
     file_exists = os.path.exists(csv_path)
 
+    import portalocker
+
     for attempt in range(max_retries):
         try:
             with open(csv_path, "a", newline="") as handle:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                portalocker.lock(handle, portalocker.LOCK_EX)
                 try:
                     writer = csv.DictWriter(handle, fieldnames=fieldnames)
                     if not file_exists and handle.tell() == 0:
                         writer.writeheader()
                     writer.writerow(row_data)
                 finally:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                    portalocker.unlock(handle)
                 return True
         except IOError as exc:
             if attempt < max_retries - 1:
